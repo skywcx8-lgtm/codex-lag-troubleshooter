@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a new diagnostic capability or safe workflow improvement.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Diagnostic problem
+      description: What troubleshooting gap should the project solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Explain the smallest useful behavior, including whether it is read-only or modifies state.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety/privacy considerations
+      description: Could this expose command lines, secrets, local paths, or modify Defender/services/configuration?
+    validations:
+      required: true

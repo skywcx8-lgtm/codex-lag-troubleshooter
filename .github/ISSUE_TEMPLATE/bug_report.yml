@@ -1,0 +1,59 @@
+name: Codex performance problem
+description: Report a reproducible Codex lag/high-CPU/high-memory/MCP performance issue.
+title: "[Performance]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not post secrets, tokens, private repository content, or unredacted sensitive command lines.
+  - type: input
+    id: version
+    attributes:
+      label: Skill version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: symptom
+    attributes:
+      label: Main symptom
+      options:
+        - Codex UI lag / typing lag
+        - Whole-system stutter when Codex is open
+        - High CPU
+        - High memory / many processes
+        - Suspected MCP duplication
+        - Disk / I/O stalls
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: What do you open/run immediately before the slowdown begins?
+    validations:
+      required: true
+  - type: dropdown
+    id: captured
+    attributes:
+      label: Was the lag active during the collector sample?
+      options:
+        - "Yes"
+        - "No"
+        - "Unknown"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Relevant report summary
+      description: Paste only the minimal redacted summary from report.md.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Account switch, large task, recently changed MCPs, security software, etc.

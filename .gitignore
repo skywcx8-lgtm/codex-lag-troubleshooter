@@ -1,0 +1,14 @@
+# Generated diagnostic reports
+codex-performance-report-*/
+*.tmp
+*.log
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# PowerShell local artifacts
+*.clixml
