@@ -1,61 +1,49 @@
-# v1.0.0 GitHub Release Checklist
+# v1.1.0 GitHub Release Checklist
 
-## Repository settings
+## Repository
 
-- [ ] Repository name is `codex-lag-troubleshooter` (recommended).
-- [ ] Short description includes: `Codex`, `performance`, `MCP`, `Windows`, `troubleshooting`.
-- [ ] Topics include: `openai-codex`, `codex`, `codex-cli`, `mcp`, `model-context-protocol`, `windows`, `powershell`, `performance`, `troubleshooting`, `high-cpu`, `high-memory`, `electron`.
+- [ ] Repository is public and named `codex-lag-troubleshooter`.
+- [ ] Description includes Codex, lag/performance, MCP, and Windows terms.
 - [ ] Default branch is `main`.
-- [ ] Secret scanning is enabled if available.
-- [ ] Push protection is enabled if available.
-- [ ] Private vulnerability reporting is enabled if available.
-- [ ] Branch protection/ruleset for `main` is configured if desired.
+- [ ] Security settings are enabled where available.
 
-## File validation
+## Required files
 
-- [ ] `VERSION` contains `1.0.0`.
-- [ ] `SKILL.md` has valid `name` and `description` frontmatter.
-- [ ] `agents/openai.yaml` parses and matches the v1.0.0 scope.
-- [ ] `README.md` installation and safety sections are current.
-- [ ] `README.zh-CN.md` matches v1.0 scope.
-- [ ] `CHANGELOG.md` includes `1.0.0`.
-- [ ] `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and `SECURITY.md` are present.
-- [ ] Issue forms and PR template render correctly on GitHub.
+- [ ] `VERSION` contains `1.1.0`.
+- [ ] `SKILL.md` frontmatter is valid and describes the v1.1.0 authorization boundary.
+- [ ] `README.md` and `README.zh-CN.md` document Before/After and MCP backup behavior.
+- [ ] `CHANGELOG.md` includes `1.1.0`.
+- [ ] `docs/release-notes/v1.1.0.md` exists.
+- [ ] All four PowerShell scripts are present.
 
-Run:
+## Automated validation
+
+GitHub Actions must pass:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tests\Validate-Repository.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\Collect-CodexPerformance.ps1 -Seconds 3
+.\tests\Validate-Repository.ps1
+.\scripts\Collect-CodexPerformance.ps1 -Seconds 3
+.\scripts\Compare-CodexPerformance.ps1 -BeforeReport <before> -AfterReport <after>
+.\scripts\Inspect-CodexState.ps1 -RootPath <temporary-test-root>
+.\scripts\Set-CodexMcpEnabled.ps1 -ServerName demo -Enabled $false -ConfigPath <temporary-config> -Confirm:$false
 ```
 
-## Release commit and tag
+The MCP toggle smoke test must use only a temporary CI fixture, never the runner's real Codex config.
 
-Recommended commands after reviewing all files:
+## Safety review
 
-```bash
-git add .
-git commit -m "release: v1.0.0"
-git tag -a v1.0.0 -m "Codex Lag Troubleshooter v1.0.0"
-git push origin main
-git push origin v1.0.0
-```
+- [ ] No Defender disabling/exclusions.
+- [ ] No service/task/driver/registry deletion or disabling.
+- [ ] No automatic process termination.
+- [ ] No conversation/cache deletion.
+- [ ] MCP modifying script creates a backup before the write.
+- [ ] MCP modifying script is limited to one named server's `enabled` state.
+- [ ] Documentation requires explicit user authorization before noninteractive `-Confirm:$false`.
 
-## GitHub Release
+## Release
 
-- [ ] Create a release from tag `v1.0.0`.
-- [ ] Release title: `Codex Lag Troubleshooter v1.0.0`.
-- [ ] Use `docs/release-notes/v1.0.0.md` as the release body.
-- [ ] Mark as the latest release.
-- [ ] Do not mark as pre-release.
-- [ ] Verify GitHub-generated source ZIP/tarball.
-- [ ] Optionally attach the prepared release ZIP and SHA-256 file.
-
-## Post-release smoke check
-
-- [ ] Clone the public repository into a clean folder.
-- [ ] Run `tests/Validate-Repository.ps1`.
-- [ ] Install/copy the skill into a Codex skill location.
-- [ ] Confirm Codex recognizes `codex-lag-troubleshooter`.
-- [ ] Run a 3-second collector smoke test.
-- [ ] Open one test issue to verify the issue form, then close/delete if appropriate.
+- [ ] Commit title: `Release Codex Lag Troubleshooter v1.1.0`.
+- [ ] Create tag `v1.1.0`.
+- [ ] Release title: `Codex Lag Troubleshooter v1.1.0`.
+- [ ] Use `docs/release-notes/v1.1.0.md` as the release body.
+- [ ] Mark latest; do not mark pre-release.

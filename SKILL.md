@@ -1,199 +1,182 @@
 ---
 name: codex-lag-troubleshooter
-description: Diagnose OpenAI Codex lag, slow UI, high CPU or memory, excessive MCP/node/npx processes, disk or GPU stalls, and Windows background interference. Use on Windows when Codex feels slow or makes the PC stutter. Prefer read-only evidence collection; do not modify Codex, MCP, Defender, services, registry, or user data in v1.0.0.
+description: Diagnose and safely remediate OpenAI Codex lag on Windows, including high CPU or memory, excessive MCP/node/npx processes, disk or GPU stalls, local conversation-state errors, and background interference. Use evidence first; only modify MCP enabled state after explicit user authorization and automatic config backup.
 ---
 
-# Codex Lag Troubleshooter v1.0.0
+# Codex Lag Troubleshooter v1.1.0
 
-Diagnose Codex performance problems on Windows using an evidence-driven, read-only-first workflow.
+Diagnose Codex performance problems on Windows with evidence-ranked collection, before/after comparison, read-only local-state inspection, and a narrowly scoped reversible MCP remediation path.
 
-## Scope
+## Core rules
 
-Use this skill when the user reports any of the following:
+1. **Presence is not causality.** A service, process, event, file, or installed component is not guilty merely because it exists.
+2. **Measure current load.** `Get-Process ... CPU` is lifetime CPU seconds, not current CPU percentage.
+3. **Capture the lag window.** If the slowdown was not active during sampling, say that the bottleneck was not captured.
+4. **Separate system saturation from application inefficiency.** Codex can be abnormally busy while total CPU remains low.
+5. **Rank evidence.** Identify the primary suspect, secondary suspects, and rejected hypotheses.
+6. **Prefer before/after proof.** A claimed fix should be followed by a comparable re-sample.
+7. **Modification requires explicit authorization.** Do not change MCP configuration merely because it looks suspicious.
+8. **Back up before changing.** Any authorized MCP `enabled` change must create a timestamped backup first.
+9. **Do not widen scope.** v1.1.0 does not delete conversations/cache, disable Defender, alter Windows services, or mass-kill processes.
 
-- Codex is slow, laggy, freezing, or makes Windows stutter.
-- `ChatGPT.exe`, `codex.exe`, `node.exe`, or `npx` appears to consume unusual resources.
-- Codex becomes slow when multiple MCP servers are enabled.
-- The user suspects Defender, WMI, Chrome, GPU, SSD, vendor utilities, or background services.
-- The machine has strong hardware but still becomes sluggish after Codex starts.
+## v1.1.0 capabilities
 
-This v1.0.0 skill targets Windows diagnostics. Do not pretend it is a macOS/Linux remediation skill.
+### A. Read-only performance capture
 
-## Non-negotiable reasoning rules
+Run:
 
-1. **Presence is not causality.** A service, process, event, file, or installed component being present is not enough to blame it.
-2. **Measure current load.** `Get-Process ... CPU` is lifetime CPU seconds, not current CPU percent. Use a delta over a known interval.
-3. **Capture the lag window.** If the slowdown is not occurring during sampling, state that the bottleneck was not captured.
-4. **Separate saturation from inefficiency.** A Codex process can be abnormally busy even while total system CPU is far below 100%.
-5. **Rank evidence.** Report primary suspect, secondary suspects, and rejected/unsupported hypotheses.
-6. **Prefer before/after evidence.** Any future optimization claim must be validated with a comparable re-sample.
-7. **Do not over-interpret heuristics.** Thresholds are triage signals, not universal hardware limits.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Collect-CodexPerformance.ps1 -Seconds 10 -CaptureLabel before
+```
 
-## Safety boundary for v1.0.0
+The collector records:
 
-Default to read-only diagnostics.
+- CPU, available memory, disk queue, and disk latency;
+- Codex/ChatGPT, node/npx, Chrome, Defender, WMI, and top competing process groups;
+- physical disks;
+- NVIDIA GPU/driver/VRAM when `nvidia-smi` is available;
+- configured MCP server names and enabled state;
+- MCP candidate process roots, child groups, signatures, and working set;
+- optional WMI 5857/5858 counts;
+- `report.md` and `report.json`.
 
-Do not:
+Full process command lines are not exported.
+
+### B. Before/after comparison
+
+Collect two comparable reports, then run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Compare-CodexPerformance.ps1 `
+  -BeforeReport .\before\report.json `
+  -AfterReport .\after\report.json
+```
+
+Use the comparison as evidence, not as an automatic causal proof. Workload and sampling conditions should be similar.
+
+### C. Codex local-state inspection
+
+When lag begins after account switching, reopening a large historical task, or when logs mention conversation-state errors, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Inspect-CodexState.ps1
+```
+
+The scan is read-only. It counts patterns such as:
+
+- `unknown conversation`;
+- `Conversation state not found`;
+- conversation-not-found/load failures;
+- unusually large JSON/JSONL state files.
+
+It does not export matching lines or absolute root paths.
+
+### D. Reversible MCP enabled-state change
+
+Only after the user explicitly authorizes a specific MCP change, use:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Set-CodexMcpEnabled.ps1 `
+  -ServerName <server> `
+  -Enabled $false
+```
+
+Requirements:
+
+- name the exact MCP server;
+- explain why its measured evidence justifies a test;
+- create a timestamped `config.toml` backup;
+- change only that server's `enabled` value;
+- restart/reproduce as appropriate;
+- collect an `after` report;
+- compare before vs. after;
+- revert if the result is neutral or worse.
+
+For noninteractive automation, `-Confirm:$false` may be used **only after the user has already explicitly authorized that exact change**.
+
+## Safety boundary
+
+v1.1.0 must not:
 
 - disable or weaken Windows Defender;
 - delete signed files from `C:\Windows\System32`;
-- delete Codex conversations, projects, accounts, cache, or config;
-- edit `~/.codex/config.toml`;
-- stop/kill MCP, Codex, Chrome, Defender, or WMI processes;
-- delete/disable services, scheduled tasks, drivers, startup entries, or registry keys;
+- delete Codex conversations, projects, accounts, cache, or local state;
+- delete or rewrite the whole Codex config when a targeted change is sufficient;
+- stop/kill Codex, MCP, Chrome, Defender, or WMI processes automatically;
+- delete/disable Windows services, scheduled tasks, drivers, startup entries, or registry keys;
 - reinstall Codex or Windows as a first-line step.
 
-If a user explicitly asks for a fix, v1.0.0 may **recommend** a reversible next action, but must not execute modification steps as part of this skill. Explain that reversible remediation is intentionally deferred to a later workflow/version.
+The only bundled modifying operation is the narrowly scoped, backed-up MCP `enabled` toggle, and it requires explicit authorization.
 
-## Preferred workflow
+## Diagnostic workflow
 
-### 1. Reproduce before diagnosing
+### 1. Establish context
 
-Ask the user to reproduce the slowdown if it is not currently happening. If Codex is already slow, continue immediately; do not delay collection unnecessarily.
+Determine whether lag:
 
-Record useful context if available:
+- starts only after Codex opens;
+- disappears after full Codex exit;
+- follows enabling MCP servers;
+- follows switching accounts;
+- follows reopening a large/old conversation;
+- affects only Codex UI or the whole PC.
 
-- Does lag begin only after Codex opens?
-- Does it disappear after Codex fully exits?
-- Did it begin after enabling MCP servers, switching accounts, or reopening a large task?
-- Is the symptom UI stutter, typing latency, task execution slowness, or whole-system lag?
+Do not block useful collection if the user cannot answer every question.
 
-Do not require these answers if the collector can already gather useful evidence.
+### 2. Capture `before`
 
-### 2. Run the bundled read-only collector
+Run the collector while lag is active if possible.
 
-From the skill directory, run:
+### 3. Classify the layer
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Collect-CodexPerformance.ps1 -Seconds 10
-```
+Check in this order:
 
-If PowerShell 7 is available, `pwsh` is also acceptable.
+1. system CPU/RAM/disk/GPU saturation;
+2. Codex main-process current CPU/RAM;
+3. MCP candidate roots and repeated equivalent signatures;
+4. Defender/WMI/Chrome/other competing process groups;
+5. local-state indicators if account/conversation symptoms fit.
 
-If WMI activity is specifically suspected, use:
+### 4. Rank the evidence
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Collect-CodexPerformance.ps1 -Seconds 10 -IncludeWmiEvents
-```
-
-Do not add `-IncludeCommandLines` because v1.0.0 intentionally does not export full command lines.
-
-### 3. Read `report.md` first
-
-Use the generated Markdown report as the compact evidence summary. Use `report.json` only when exact structured values are needed.
-
-### 4. Decide whether system saturation was captured
-
-Evaluate:
-
-- total CPU average/max;
-- available memory minimum;
-- disk queue and disk transfer latency;
-- GPU utilization/VRAM when available.
-
-If no resource is near pressure and the system still felt laggy, do not say "hardware is insufficient". Continue to Codex-specific load.
-
-### 5. Evaluate Codex-specific load
-
-Inspect:
-
-- current CPU delta for `ChatGPT`, `codex`, `node`, `npx` and related processes;
-- total working set;
-- process count;
-- which process groups rise above the rest.
-
-A sustained Codex main-process CPU load while otherwise idle can be relevant even when total CPU is low. Describe it as an application-load anomaly, not system CPU saturation.
-
-### 6. Evaluate MCP evidence
-
-Use both sources:
-
-- MCP server names/status discovered from `~/.codex/config.toml`;
-- MCP candidate process groups inferred from active process command lines in memory.
-
-Important:
-
-- Process grouping is heuristic.
-- Child processes can make one MCP server appear several times.
-- Only call duplication high-confidence if evidence shows repeated equivalent roots/sets or a clear before/after relationship.
-- Never expose secrets or full command lines in the final report.
-
-### 7. Evaluate competing/background processes
-
-Check Defender/WMI/Chrome only against measured current load.
-
-Examples:
-
-- Defender enabled + `MsMpEng` idle => Defender is not supported as the active cause.
-- Vendor update service installed + stopped + no matching active process => residual installation is not evidence of current performance impact.
-- WMI 5857/5858 exists => inspect frequency/origin before attributing causality.
-- Chrome working set is large but available RAM remains high => memory capacity is not demonstrated as the bottleneck.
-
-### 8. Produce an evidence-ranked conclusion
-
-Use this structure:
+Use:
 
 ```text
-CODEX PERFORMANCE DIAGNOSIS
-
-Capture quality:
-- Lag reproduced during sample: YES / NO / UNKNOWN
-
-System saturation:
-- CPU: ...
-- RAM: ...
-- Disk: ...
-- GPU: ...
-- Conclusion: ...
-
-Codex-specific load:
-- Process count: ...
-- Current CPU: ...
-- Working set: ...
-- Conclusion: ...
-
-MCP:
-- Configured/enabled servers: ...
-- Candidate groups: ...
-- Duplication evidence: NONE / POSSIBLE / STRONG
-
-External/background:
-- Defender: ...
-- WMI: ...
-- Chrome/other: ...
-
 Primary suspect:
-...
-
 Secondary suspects:
-...
-
 Rejected / unsupported hypotheses:
-...
-
-Next read-only validation:
-...
-
-Recommended reversible action for a later authorized remediation step:
-...
+Confidence:
+Next validation:
 ```
 
-### 9. If no bottleneck was captured
+### 5. If no bottleneck was captured
 
-Say so explicitly. Recommend re-running the exact collector while the lag is active. Do not fill the gap with speculation.
+State `NO BOTTLENECK CAPTURED` and re-sample during the real lag. Do not invent a cause.
 
-## Historical patterns to use as reasoning precedents
+### 6. If a reversible MCP test is justified
 
-Read [`references/KNOWN_PATTERNS.md`](references/KNOWN_PATTERNS.md) when a case resembles:
+Ask for explicit authorization naming the server and intended enabled state. After approval, back up, change only that server, restart/reproduce if needed, capture `after`, and run the comparison script.
 
-- vendor-service residue after uninstall;
-- WMI 5857/5858 suspicion;
-- MCP process multiplication;
-- high lifetime CPU time mistaken for current CPU;
-- high Chrome memory with abundant free RAM;
-- Codex main-process load without system saturation.
+### 7. Judge the intervention
 
-Treat these as **diagnostic precedents, not parameter donors or universal thresholds**.
+A stronger result combines:
+
+- lower Codex CPU or MCP root/process count;
+- lower MCP working set;
+- no new system pressure;
+- user-visible lag improvement.
+
+A process-count reduction without user-visible improvement is not enough to declare the problem solved.
+
+## Evidence interpretation notes
+
+- Repeated child signatures alone can be normal.
+- Repeated equivalent signatures across distinct candidate roots are stronger duplication evidence.
+- A stopped vendor service is not an active load.
+- WMI 5857/5858 requires frequency/origin context.
+- High Chrome working set with abundant free RAM is not demonstrated memory pressure.
+- Large local state files are a lead, not a deletion instruction.
+- State-error strings support a local-state hypothesis but do not prove sole causality.
 
 ## References
 
@@ -201,3 +184,4 @@ Treat these as **diagnostic precedents, not parameter donors or universal thresh
 - [`references/DIAGNOSTIC_MODEL.md`](references/DIAGNOSTIC_MODEL.md)
 - [`references/KNOWN_PATTERNS.md`](references/KNOWN_PATTERNS.md)
 - [`references/PRIVACY_AND_SAFETY.md`](references/PRIVACY_AND_SAFETY.md)
+- [`docs/release-notes/v1.1.0.md`](docs/release-notes/v1.1.0.md)

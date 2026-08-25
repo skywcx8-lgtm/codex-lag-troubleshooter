@@ -16,7 +16,11 @@ $required = @(
     'SECURITY.md',
     'agents\openai.yaml',
     'docs\ROADMAP.md',
+    'docs\release-notes\v1.1.0.md',
     'scripts\Collect-CodexPerformance.ps1',
+    'scripts\Compare-CodexPerformance.ps1',
+    'scripts\Inspect-CodexState.ps1',
+    'scripts\Set-CodexMcpEnabled.ps1',
     'references\CASE_STUDIES.md',
     'references\DIAGNOSTIC_MODEL.md',
     'references\KNOWN_PATTERNS.md',
@@ -31,38 +35,59 @@ foreach ($relative in $required) {
 }
 
 $version = (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw).Trim()
-if ($version -notmatch '^\d+\.\d+\.\d+$') {
-    throw "VERSION must be semantic-version shaped (x.y.z), found: $version"
+if ($version -ne '1.1.0') {
+    throw "VERSION must be 1.1.0 for this release, found: $version"
 }
 
 $skill = Get-Content -LiteralPath (Join-Path $Root 'SKILL.md') -Raw
 if ($skill -notmatch '(?s)^---\s*\r?\n.*?name:\s*codex-lag-troubleshooter\s*\r?\n.*?description:\s*.+?\r?\n---') {
     throw 'SKILL.md frontmatter must contain the expected name and a non-empty description.'
 }
+if ($skill -notmatch 'v1\.1\.0') {
+    throw 'SKILL.md must identify v1.1.0.'
+}
 
-$scriptPath = Join-Path $Root 'scripts\Collect-CodexPerformance.ps1'
-$tokens = $null
-$parseErrors = $null
-[void][System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)
-if ($parseErrors.Count -gt 0) {
-    $parseErrors | ForEach-Object { Write-Error $_.Message }
-    throw 'PowerShell syntax validation failed.'
+$scriptFiles = @(
+    'scripts\Collect-CodexPerformance.ps1',
+    'scripts\Compare-CodexPerformance.ps1',
+    'scripts\Inspect-CodexState.ps1',
+    'scripts\Set-CodexMcpEnabled.ps1'
+)
+
+foreach ($relative in $scriptFiles) {
+    $scriptPath = Join-Path $Root $relative
+    $tokens = $null
+    $parseErrors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors.Count -gt 0) {
+        $parseErrors | ForEach-Object { Write-Error "$relative : $($_.Message)" }
+        throw "PowerShell syntax validation failed: $relative"
+    }
 }
 
 $forbidden = @(
     'Set-MpPreference',
-    'Remove-Item',
     'Stop-Process',
     'sc.exe delete',
     'Set-Service',
     'Disable-ScheduledTask',
     'Remove-CimInstance',
-    'reg delete'
+    'reg delete',
+    'Remove-Service'
 )
-$scriptText = Get-Content -LiteralPath $scriptPath -Raw
-foreach ($term in $forbidden) {
-    if ($scriptText -match [regex]::Escape($term)) {
-        throw "v1.0.0 collector contains forbidden modifying command/text: $term"
+foreach ($relative in $scriptFiles) {
+    $text = Get-Content -LiteralPath (Join-Path $Root $relative) -Raw
+    foreach ($term in $forbidden) {
+        if ($text -match [regex]::Escape($term)) {
+            throw "v1.1.0 script contains forbidden destructive command/text: $relative : $term"
+        }
+    }
+}
+
+$mcpScript = Get-Content -LiteralPath (Join-Path $Root 'scripts\Set-CodexMcpEnabled.ps1') -Raw
+foreach ($requiredText in @('SupportsShouldProcess','Copy-Item','BackupPath','enabled =')) {
+    if ($mcpScript -notmatch [regex]::Escape($requiredText)) {
+        throw "MCP toggle safety requirement missing: $requiredText"
     }
 }
 

@@ -1,110 +1,127 @@
 # Codex Lag Troubleshooter 中文说明
 
-这是一个面向 **Windows 上 OpenAI Codex 卡顿问题** 的证据驱动诊断 Skill，重点排查：Codex/ChatGPT 进程持续占用、MCP 辅助进程异常增殖、内存压力、磁盘延迟、GPU 压力、Defender/WMI 干扰，以及“电脑资源明明没满但 Codex 一开就卡”的情况。
+这是一个面向 **Windows 上 OpenAI Codex 卡顿问题** 的证据驱动诊断与保守修复 Skill。
 
-> **1.0.0 的边界：只读诊断优先。** 本版本不会自动关闭 Defender、删除 Codex 数据、修改 `config.toml`、结束进程、删除服务或修改注册表。
+**v1.1.0** 在 1.0.0 的只读诊断基础上新增四项核心能力：
+
+- 自动 Before / After 性能对比；
+- Codex 本地会话/状态错误的只读检查；
+- 更可靠的 MCP 根进程与子进程分组；
+- 在用户明确授权后，先备份 `config.toml`，再只修改指定 MCP 的 `enabled` 状态。
 
 ## 核心原则
 
-**存在不等于因果。**
+> **存在不等于因果；修改必须可逆；修复必须复测。**
 
-- 服务存在 ≠ 服务正在运行。
-- 服务正在运行 ≠ 它正在造成性能问题。
-- 5857/5858 事件存在 ≠ 就是某个厂商服务导致。
-- `Get-Process` 的 `CPU` 是累计 CPU 时间 ≠ 当前 CPU 占用率。
-- Chrome/ChatGPT 内存占用高 ≠ 内存已经成为瓶颈。
-- `node.exe` 数量多 ≠ 一定异常，需要结合 MCP 配置和重复分组判断。
+例如：
 
-因此 1.0.0 的工作流是：**复现卡顿 → 同时采样 → 找到实际饱和或异常层 → 给证据排序 → 没抓到就明确说没抓到。**
+- 服务存在 ≠ 服务正在运行；
+- 服务正在运行 ≠ 服务就是卡顿主因；
+- WMI 5857/5858 存在 ≠ 某个厂商服务就是调用源；
+- `Get-Process` 的 `CPU` 是累计 CPU 时间 ≠ 当前 CPU 占用；
+- `node.exe` 很多 ≠ 一定存在 MCP 重复启动；
+- 大会话/大 JSONL 文件存在 ≠ 应该直接删除。
 
-## 1.0.0 能检查什么
+## 1.1.0 使用流程
 
-- CPU 总占用率（默认 10 秒）。
-- 可用内存。
-- 磁盘队列与响应时间。
-- Codex/ChatGPT、codex、node/npx、Chrome、Defender、WMI 等相关进程的当前 CPU delta、工作集、句柄数，并列出全系统当前 CPU/内存最高的进程组。
-- 系统物理磁盘型号/介质类型。
-- Defender 实时保护状态和 `MsMpEng.exe` 当前负载（若可读取）。
-- NVIDIA 驱动、GPU 利用率、显存占用（存在 `nvidia-smi` 时）。
-- `~/.codex/config.toml` 中 MCP server 名称及 enabled/disabled 状态；不会导出完整配置。
-- 基于内存中已脱敏命令行的 MCP 进程候选分组和潜在重复情况。
-- 可选统计最近 WMI-Activity 5857/5858 事件数量。
-- 自动生成 `report.md` 和 `report.json`。
-
-## 手动运行
+### 1. 采集 Before
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Collect-CodexPerformance.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Collect-CodexPerformance.ps1 -Seconds 10 -CaptureLabel before
 ```
 
-默认采样 10 秒。快速测试：
+采集 CPU、可用内存、磁盘队列/延迟、GPU、Codex/ChatGPT/node/npx/Chrome/Defender/WMI 进程组、MCP 配置与候选根进程等信息。
+
+### 2. 检查 Codex 本地状态（需要时）
+
+如果卡顿和“切换账户、重新打开大型旧任务、unknown conversation、Conversation state not found”等现象相关：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Collect-CodexPerformance.ps1 -Seconds 3
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Inspect-CodexState.ps1
 ```
 
-包含 WMI 事件统计：
+它只统计错误模式和大型 JSON/JSONL 文件，不导出匹配原文和绝对根路径，也不会删除任何数据。
+
+### 3. 如果证据支持 MCP 问题，可做受控测试
+
+只有在用户明确授权“具体哪个 MCP、改成 enabled=true/false”后，才运行：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Collect-CodexPerformance.ps1 -IncludeWmiEvents
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Set-CodexMcpEnabled.ps1 `
+  -ServerName <server> `
+  -Enabled $false
 ```
 
-## 诊断顺序
+脚本会先创建时间戳备份，再只修改目标 MCP 的 `enabled` 状态。
+
+### 4. 采集 After
+
+使用和 Before 尽可能一致的负载/采样条件再次运行 collector。
+
+### 5. 自动比较
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Compare-CodexPerformance.ps1 `
+  -BeforeReport .\before\report.json `
+  -AfterReport .\after\report.json
+```
+
+重点比较：
+
+- Codex 主进程当前 CPU；
+- Codex 工作集；
+- MCP 候选进程数量；
+- MCP 根进程数量；
+- MCP 总工作集；
+- 可用内存；
+- 系统 CPU。
+
+最终结论仍要结合“实际卡顿是否改善”。
+
+## 1.1.0 不做什么
+
+本版本仍然不会自动：
+
+- 关闭或削弱 Defender；
+- 删除 System32 文件；
+- 删除 Codex 会话、项目、账户、本地状态或缓存；
+- 批量结束 Codex/MCP/Chrome/WMI 进程；
+- 删除服务、计划任务、驱动；
+- 修改注册表。
+
+1.1.0 唯一提供的修改类脚本，是**带备份、需要明确授权的 MCP enabled 切换**。
+
+## MCP 判断升级
+
+1.0.0 已经会检查 MCP 候选进程，但 1.1.0 进一步区分：
+
+- 重复子进程；
+- 候选根进程；
+- 相同签名是否跨多个不同根进程出现。
+
+因此“多个 node 子进程”不会直接被判为重复 MCP；**多个等价根实例**才是更强证据。
+
+## 安装位置
+
+用户级：
 
 ```text
-Codex 卡顿
-  ↓
-系统资源是否饱和？
-CPU / RAM / Disk / GPU
-  ↓
-Codex 当前 CPU / RAM 是否异常？
-  ↓
-MCP 是否存在重复/过量候选进程？
-  ↓
-Defender / WMI / Chrome 等是否同期抢占？
-  ↓
-证据排序
-  ↓
-复测并做 Before / After 对照
+$HOME/.agents/skills/codex-lag-troubleshooter
 ```
 
-如果采样期间 CPU、内存、磁盘、GPU 都没有接近瓶颈，且 Codex 当前 CPU 也不异常，Skill 应输出类似 **NO BOTTLENECK CAPTURED**，而不是强行归因。此时应该在真正发生卡顿时重新采样。
+仓库级：
 
-## 为什么 1.0.0 不做自动修复
+```text
+.agents/skills/codex-lag-troubleshooter
+```
 
-公开发布的首版首先要可靠。以前真实排查中已经出现过这种情况：ASUS 服务残留确实存在，但服务处于停止状态、没有对应活动进程，WMI 事件调用源也不支持 ASUS 为主因。如果仅凭“残留存在”就自动删除服务或 System32 文件，风险大于收益。
+## 版本定位
 
-另一方面，真实 Codex 排查也出现过更强的因果证据：多个旧 MCP 重复启动，辅助进程和内存占用显著膨胀；在后续可逆优化后，进程数与内存占用明显下降。这种 **操作前/操作后可以量化验证** 的证据，才适合在未来 1.1.0 进入可逆修复层。
+- **1.0.0**：采集 → 判断 → 证据排序 → 报告。
+- **1.1.0**：增加 Before/After、状态诊断、MCP 根进程分析、授权后可逆 MCP 切换。
 
-## 1.1.0 计划边界
-
-计划加入但 **不属于 1.0.0**：
-
-- 更深的 Codex 本地状态/会话状态诊断。
-- 账户切换后的旧会话状态异常检查。
-- 在明确授权后备份并修改 MCP `enabled` 状态。
-- 安全停止明确识别出的孤儿 MCP 进程。
-- 缓存清理前备份与 Before/After 自动验证。
-
-## 安全
-
-请先阅读 [`references/PRIVACY_AND_SAFETY.md`](references/PRIVACY_AND_SAFETY.md)。诊断报告虽默认不导出完整命令行，但仍可能包含硬件型号、进程名等环境信息，公开发 Issue 前请自行检查。
-
-## 官方参考
-
-- OpenAI Codex Skills: https://developers.openai.com/codex/build-skills
-- OpenAI Codex Config Reference: https://developers.openai.com/codex/config-reference
-- OpenAI Codex MCP: https://developers.openai.com/codex/mcp
-- GitHub Repository Best Practices: https://docs.github.com/en/repositories/creating-and-managing-repositories/best-practices-for-repositories
+详见 [`CHANGELOG.md`](CHANGELOG.md) 与 [`docs/release-notes/v1.1.0.md`](docs/release-notes/v1.1.0.md)。
 
 ## 声明
 
-本项目为独立社区项目，与 OpenAI 无隶属、赞助或官方背书关系。文中 OpenAI、Codex 仅用于说明目标产品。
-
-## Skill 安装位置
-
-用户级安装可放在 `$HOME/.agents/skills/codex-lag-troubleshooter`；单个仓库使用可放在该仓库的 `.agents/skills/codex-lag-troubleshooter`。
-
-## 开发案例
-
-`references/CASE_STUDIES.md` 保存了形成本 Skill 判断规则的匿名真实排查案例，包括 ASUS 残留误判、MCP 重复进程、Codex 主进程持续 CPU 和双 Chrome Profile 但资源未饱和等。案例用于机制先例，不作为通用阈值。
+本项目为独立社区项目，与 OpenAI 无隶属、赞助或官方背书关系。OpenAI、Codex 仅用于说明目标产品。

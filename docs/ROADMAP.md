@@ -2,19 +2,34 @@
 
 ## 1.0.x — Stabilize diagnostics
 
-- Fix collector compatibility issues without changing the read-only safety boundary.
-- Improve locale handling and report clarity.
-- Refine MCP grouping only when new evidence reduces false positives.
+Delivered the read-only evidence collection baseline.
 
 ## 1.1.0 — Reversible remediation and deeper Codex state diagnostics
 
-Planned candidates, subject to testing:
+Delivered:
 
-- Explicit before/after baseline mode.
-- Deeper account-switch / large-conversation / local-state error detection.
-- Back up `~/.codex/config.toml` before any approved MCP change.
-- Optional, user-authorized use of the supported `mcp_servers.<id>.enabled` configuration switch.
-- Safer identification of orphan/repeated MCP process trees before offering termination.
-- Cache/state remediation only with explicit scope, backup when applicable, and post-change validation.
+- explicit before/after baseline comparison;
+- deeper account-switch / large-conversation / local-state error detection;
+- automatic backup before any approved MCP configuration change;
+- optional, user-authorized `mcp_servers.<id>.enabled` changes;
+- stronger distinction between MCP child multiplication and distinct equivalent roots;
+- post-change validation workflow.
 
-The 1.1.0 plan must preserve the 1.0.0 rule: diagnosis and evidence come before modification.
+## 1.1.x — Harden and stabilize
+
+- Improve Windows locale compatibility.
+- Add more test fixtures for TOML section shapes and PowerShell 5.1.
+- Refine state-file discovery using new verified Codex storage patterns when available.
+- Reduce false positives in MCP root-signature grouping.
+
+## 1.2.0 — Candidate future work
+
+Subject to evidence and safety review:
+
+- guided restore from a generated MCP config backup;
+- richer report bundling/redaction;
+- optional diagnostic capture around Codex restart;
+- safer cache/state *recommendations* without automatic deletion;
+- additional Windows scheduling/process-tree telemetry.
+
+Automatic destructive cleanup remains out of scope unless a later design can provide clear rollback and strong evidence.

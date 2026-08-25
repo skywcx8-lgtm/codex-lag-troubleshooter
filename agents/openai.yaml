@@ -1,6 +1,6 @@
 interface:
   display_name: "Codex Lag Troubleshooter"
-  short_description: "Diagnose Codex lag, CPU, memory, MCP, disk and GPU issues on Windows."
-  default_prompt: "Diagnose why Codex is slow on this Windows machine using read-only evidence collection and rank the likely bottleneck by measured evidence."
+  short_description: "Diagnose Codex lag and verify reversible MCP fixes on Windows."
+  default_prompt: "Diagnose why Codex is slow on this Windows machine using measured evidence. Prefer before/after comparison, inspect Codex state only when relevant, and modify an MCP enabled state only after explicit authorization and backup."
 policy:
   allow_implicit_invocation: true

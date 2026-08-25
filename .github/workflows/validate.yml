@@ -20,6 +20,41 @@ jobs:
         shell: powershell
         run: .\tests\Validate-Repository.ps1
 
-      - name: Collector smoke test
+      - name: Collector before smoke test
         shell: powershell
-        run: .\scripts\Collect-CodexPerformance.ps1 -Seconds 3 -OutputDirectory "$env:RUNNER_TEMP\codex-performance-smoke"
+        run: .\scripts\Collect-CodexPerformance.ps1 -Seconds 3 -CaptureLabel before -OutputDirectory "$env:RUNNER_TEMP\codex-before"
+
+      - name: Collector after smoke test
+        shell: powershell
+        run: .\scripts\Collect-CodexPerformance.ps1 -Seconds 3 -CaptureLabel after -OutputDirectory "$env:RUNNER_TEMP\codex-after"
+
+      - name: Before-after comparison smoke test
+        shell: powershell
+        run: .\scripts\Compare-CodexPerformance.ps1 -BeforeReport "$env:RUNNER_TEMP\codex-before\report.json" -AfterReport "$env:RUNNER_TEMP\codex-after\report.json" -OutputDirectory "$env:RUNNER_TEMP\codex-compare"
+
+      - name: Local state inspection smoke test
+        shell: powershell
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'codex-state-fixture'
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          @'
+          unknown conversation test-only-id
+          Conversation state not found
+          '@ | Set-Content -LiteralPath (Join-Path $root 'state.log')
+          .\scripts\Inspect-CodexState.ps1 -RootPath $root -OutputDirectory "$env:RUNNER_TEMP\codex-state-report"
+          $state = Get-Content "$env:RUNNER_TEMP\codex-state-report\state-report.json" -Raw | ConvertFrom-Json
+          if ($state.Signals -notcontains 'UNKNOWN_CONVERSATION_PRESENT') { throw 'State scan did not detect fixture.' }
+
+      - name: MCP reversible toggle smoke test
+        shell: powershell
+        run: |
+          $cfg = Join-Path $env:RUNNER_TEMP 'config.toml'
+          @'
+          [mcp_servers.demo]
+          command = "npx"
+          '@ | Set-Content -LiteralPath $cfg
+          $backupDir = Join-Path $env:RUNNER_TEMP 'config-backups'
+          .\scripts\Set-CodexMcpEnabled.ps1 -ServerName demo -Enabled $false -ConfigPath $cfg -BackupDirectory $backupDir -Confirm:$false
+          $text = Get-Content -LiteralPath $cfg -Raw
+          if ($text -notmatch 'enabled\s*=\s*false') { throw 'MCP toggle did not write enabled=false.' }
+          if (@(Get-ChildItem -LiteralPath $backupDir -Filter '*.bak').Count -lt 1) { throw 'MCP toggle did not create a backup.' }
